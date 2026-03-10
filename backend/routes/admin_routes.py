@@ -183,3 +183,30 @@ def blacklist_user(id):
     db.session.commit()
 
     return jsonify({"message": "User blacklisted"})
+
+@admin_bp.route("/patient-history/<int:patient_id>", methods=["GET"])
+@jwt_required()
+def admin_patient_history(patient_id):
+
+    if not admin_required():
+        return jsonify({"message": "Access denied"}), 403
+
+    appointments = Appointment.query.filter_by(patient_id=patient_id).all()
+
+    history = []
+
+    for a in appointments:
+
+        treatment = Treatment.query.filter_by(appointment_id=a.id).first()
+
+        history.append({
+            "appointment_id": a.id,
+            "doctor_id": a.doctor_id,
+            "date": str(a.date),
+            "time": str(a.time),
+            "status": a.status,
+            "diagnosis": treatment.diagnosis if treatment else None,
+            "prescription": treatment.prescription if treatment else None
+        })
+
+    return jsonify(history)

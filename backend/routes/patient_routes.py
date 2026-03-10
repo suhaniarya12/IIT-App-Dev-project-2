@@ -85,6 +85,8 @@ def book_appointment():
         doctor_id=doctor_id,
         date=date_value,
         time=time_value
+    ).filter(
+        Appointment.status != "Cancelled"
     ).first()
 
     if existing:
