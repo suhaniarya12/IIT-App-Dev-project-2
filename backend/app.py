@@ -24,6 +24,9 @@ def create_app():
     from routes.doctor_routes import doctor_bp
     app.register_blueprint(doctor_bp, url_prefix="/doctor")
 
+    from routes.patient_routes import patient_bp
+    app.register_blueprint(patient_bp, url_prefix="/patient")
+
     return app
 
 def create_admin():
