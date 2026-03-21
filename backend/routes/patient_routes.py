@@ -211,3 +211,21 @@ def appointment_history():
         })
 
     return jsonify(history)
+
+
+@patient_bp.route("/export-history", methods=["POST"])
+@jwt_required()
+def export_history():
+
+    from tasks import export_patient_history
+
+    user = get_jwt_identity()
+
+    patient = Patient.query.filter_by(user_id=user["id"]).first()
+
+    job = export_patient_history.delay(patient.id)
+
+    return jsonify({
+        "message": "Export started",
+        "task_id": job.id
+    })
