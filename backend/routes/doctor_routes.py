@@ -3,6 +3,8 @@ from flask_jwt_extended import jwt_required, get_jwt_identity
 from datetime import date, timedelta
 from extensions import db
 from models import Doctor, Patient, Appointment, Treatment
+from extensions import redis_client
+import json
 
 doctor_bp = Blueprint("doctor", __name__)
 
@@ -22,6 +24,15 @@ def dashboard():
         return jsonify({"message": "Access denied"}), 403
 
     user = get_jwt_identity()
+
+    cache_key = f"doctor_dashboard:{user['id']}"
+
+    cached_data = redis_client.get(cache_key)
+
+    if cached_data:
+        print("FROM CACHE")
+        return jsonify(json.loads(cached_data))
+
     doctor = Doctor.query.filter_by(user_id=user["id"]).first()
 
     today = date.today()
@@ -44,6 +55,10 @@ def dashboard():
             "status": a.status
         })
 
+    redis_client.setex(cache_key, 60, json.dumps(result))
+
+    print("FROM DB")
+
     return jsonify(result)
 
 
@@ -55,6 +70,15 @@ def patients():
         return jsonify({"message": "Access denied"}), 403
 
     user = get_jwt_identity()
+
+    cache_key = f"doctor_patients:{user['id']}"
+
+    cached_data = redis_client.get(cache_key)
+
+    if cached_data:
+        print("FROM CACHE")
+        return jsonify(json.loads(cached_data))
+
     doctor = Doctor.query.filter_by(user_id=user["id"]).first()
 
     appointments = Appointment.query.filter_by(doctor_id=doctor.id).all()
@@ -66,6 +90,10 @@ def patients():
         patients.append({
             "patient_id": patient.id
         })
+
+    redis_client.setex(cache_key, 60, json.dumps(patients))
+
+    print("FROM DB")
 
     return jsonify(patients)
 
