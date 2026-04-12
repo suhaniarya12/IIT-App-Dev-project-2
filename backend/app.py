@@ -2,6 +2,7 @@ from flask import Flask
 from config import Config
 from extensions import db, jwt, bcrypt
 from models import *
+from flask import render_template
 
 def create_app():
     app = Flask(__name__)
@@ -15,6 +16,11 @@ def create_app():
         db.create_all()
         create_admin()
     
+    @app.route("/")
+    def home():
+        return render_template("index.html")
+
+
     from routes.auth_routes import auth_bp
     app.register_blueprint(auth_bp, url_prefix="/auth")
 
@@ -35,6 +41,7 @@ def create_admin():
         admin = User(username="admin", password=password, role="admin")
         db.session.add(admin)
         db.session.commit()
+
 
 app = create_app()
 

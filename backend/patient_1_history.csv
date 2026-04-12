@@ -1,2 +1,4 @@
-AppointmentID,Date,Status,Diagnosis,Prescription
-1,2026-03-21,Booked,,
+User ID,Username,Doctor,Appointment Date,Diagnosis,Prescription
+2,abc,doc,2026-04-14,gggg,ggg
+2,abc,doc,2026-04-14,,
+2,abc,suhani,2026-04-13,yyyyy,yyy

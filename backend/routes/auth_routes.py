@@ -2,7 +2,8 @@ from flask import Blueprint, request, jsonify
 from flask_jwt_extended import create_access_token
 from extensions import db, bcrypt
 from models import User, Patient
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt
+from datetime import datetime
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -23,7 +24,13 @@ def register():
     db.session.add(user)
     db.session.commit()
 
-    patient = Patient(user_id=user.id)
+    patient = Patient(
+    user_id=user.id,
+    full_name=data.get("full_name"),
+    gender=data.get("gender"),
+    phone=data.get("phone"),
+    dob=datetime.strptime(data.get("dob"), "%Y-%m-%d") if data.get("dob") else None
+)
 
     db.session.add(patient)
     db.session.commit()
@@ -45,11 +52,16 @@ def login():
 
     if not bcrypt.check_password_hash(user.password, password):
         return jsonify({"message": "Invalid password"}), 401
+    
+    if user.is_blacklisted:
+        return jsonify({"message": "You are blocked"}), 403
 
-    token = create_access_token(identity={"id": user.id, "role": user.role})
-
+    token = create_access_token(
+            identity=str(user.id),
+            additional_claims={"role": user.role}
+        )
     return jsonify({
-        "token": token,
+        "access_token": token,
         "role": user.role
     })
 
@@ -57,9 +69,9 @@ def login():
 @jwt_required()
 def admin_dashboard():
 
-    user = get_jwt_identity()
+    claims = get_jwt()
 
-    if user["role"] != "admin":
+    if claims.get("role") != "admin":
         return jsonify({"message": "Access denied"}), 403
 
     return jsonify({"message": "Welcome Admin"})
@@ -68,9 +80,9 @@ def admin_dashboard():
 @jwt_required()
 def doctor_dashboard():
 
-    user = get_jwt_identity()
+    claims = get_jwt()
 
-    if user["role"] != "doctor":
+    if claims.get("role") != "doctor":
         return jsonify({"message": "Access denied"}), 403
 
     return jsonify({"message": "Welcome Doctor"})
@@ -79,9 +91,9 @@ def doctor_dashboard():
 @jwt_required()
 def patient_dashboard():
 
-    user = get_jwt_identity()
+    claims = get_jwt()
 
-    if user["role"] != "patient":
+    if claims.get("role") != "patient":
         return jsonify({"message": "Access denied"}), 403
 
     return jsonify({"message": "Welcome Patient"})

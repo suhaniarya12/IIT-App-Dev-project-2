@@ -13,3 +13,12 @@ redis_client = redis.Redis(
     db=0,
     decode_responses=True
 )
+@jwt.invalid_token_loader
+def invalid_token_callback(error):
+    print("INVALID TOKEN:", error)
+    return {"message": "Invalid token"}, 401
+
+@jwt.unauthorized_loader
+def missing_token_callback(error):
+    print("MISSING TOKEN:", error)
+    return {"message": "Missing token"}, 401

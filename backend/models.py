@@ -32,8 +32,12 @@ class Doctor(db.Model):
 
 class Patient(db.Model):
     id = db.Column(db.Integer, primary_key=True)
+
     user_id = db.Column(db.Integer, db.ForeignKey("user.id"), nullable=False)
-    phone = db.Column(db.String(15))
+
+    full_name = db.Column(db.String(100))
+    gender = db.Column(db.String(20))
+    phone = db.Column(db.String(20))
     dob = db.Column(db.Date)
 
     appointments = db.relationship("Appointment", backref="patient", lazy=True)

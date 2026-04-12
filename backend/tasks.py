@@ -1,112 +1,165 @@
-from celery import shared_task
-from datetime import date
-from models import Appointment, Treatment
+import sys
+import os
+sys.path.append(os.getcwd())
+
+from celery_app import celery
+from datetime import date, datetime
+from models import Appointment, Treatment, Patient, Doctor
 import csv
 import smtplib
-from weasyprint import HTML
-import os
+import requests
+
+
+def send_gchat_message(message):
+    webhook_url = "https://chat.googleapis.com/v1/spaces/AAQAveFURvY/messages?key=AIzaSyDdI0hCZtE6vySjMm-WEfRq3CPzqKqqsHI&token=C8VYfSdFtKJfNqdH6hQ56Y_W_U_RUZlQxOM4nsWgSM8"
+    payload = {"text": message}
+    try:
+        response = requests.post(webhook_url, json=payload)
+        print("GChat response:", response.status_code)
+    except Exception as e:
+        print("GChat failed:", e)
 
 
 def send_email(to_email, subject, body):
     try:
-        server = smtplib.SMTP("smtp.gmail.com", 587)
-        server.starttls()
-        server.login("your_email@gmail.com", "your_app_password")  # replace
+        from email.mime.text import MIMEText
 
-        message = f"Subject: {subject}\n\n{body}"
-        server.sendmail("your_email@gmail.com", to_email, message)
+        server = smtplib.SMTP("localhost", 1025)
 
+        msg = MIMEText(body, "html") 
+        msg["Subject"] = subject
+        msg["From"] = "hospital@demo.com"
+        msg["To"] = to_email
+
+        server.sendmail(msg["From"], [msg["To"]], msg.as_string())
         server.quit()
-        print("Email sent successfully")
+
+        print("Email sent (HTML)")
 
     except Exception as e:
         print("Email failed:", e)
 
-
-@shared_task
+@celery.task
 def daily_reminders():
-
     from app import app
 
     with app.app_context():
-
         today = date.today()
+        print("TODAY:", today)
 
-        appointments = Appointment.query.filter_by(date=today).all()
+        appointments = Appointment.query.filter(
+            Appointment.date == today,
+            Appointment.status == "Scheduled"
+        ).all()
+
+        print("MATCHED APPOINTMENTS:", len(appointments))
 
         for a in appointments:
-            msg = f"Reminder: Patient {a.patient_id} has appointment at {a.time}"
-            print(msg)
+            print("PROCESSING APPOINTMENT:", a.id)
 
-            send_email("test@example.com", "Appointment Reminder", msg)
+            patient = Patient.query.get(a.patient_id)
+
+            if not patient or not patient.user:
+                print("NO USER FOUND")
+                continue
+
+            msg = f"""
+Hello {patient.user.username},
+
+Reminder: You have an appointment today at {a.time}.
+
+Regards,
+Hospital Team
+"""
+
+            print(f"Sending reminder to {patient.user.username}")
+
+            send_email("test@demo.com", "Appointment Reminder", msg)
+            send_gchat_message(msg)
 
 
-@shared_task
+@celery.task
 def monthly_reports():
-
     from app import app
 
     with app.app_context():
+        now = datetime.now()
+        month = now.month
+        year = now.year
 
-        appointments = Appointment.query.all()
+        doctors = Doctor.query.all()
 
-        report = {}
+        for doc in doctors:
+            
+            appointments = Appointment.query.filter(
+                Appointment.doctor_id == doc.id,
+                Appointment.date.month == month,
+                Appointment.date.year == year
+            ).all()
 
-        for a in appointments:
-            report[a.doctor_id] = report.get(a.doctor_id, 0) + 1
+            html_content = f"<h1>Monthly Report - Dr. {doc.user.username}</h1>"
 
-        # Create HTML content
-        html_content = "<h1>Monthly Report</h1>"
+            count = 0
+            for a in appointments:
+                if a.date.month == month and a.date.year == year:
+                    html_content += f"<p>{a.date} - {a.status}</p>"
+                    count += 1
 
-        for doctor, count in report.items():
-            html_content += f"<p>Doctor {doctor}: {count} appointments</p>"
+            html_content += f"<h3>Total: {count}</h3>"
 
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        filename = os.path.join(base_dir, "monthly_report.pdf")
+            print(f"Monthly report generated for {doc.user.username}")
 
-        HTML(string=html_content).write_pdf(filename)
+            send_email("test@demo.com", "Monthly Report", html_content)
 
-        print("PDF GENERATED AT:", filename)
-
-        return filename
-
-@shared_task
+@celery.task
 def export_patient_history(patient_id):
 
-    from app import app  
+    from app import app
 
     with app.app_context():
 
-        print("TASK STARTED")
+        from models import Patient, Appointment, Treatment, Doctor
+        import csv
 
-        base_dir = os.path.dirname(os.path.abspath(__file__))
-        filename = os.path.join(base_dir, f"patient_{patient_id}_history.csv")
+        patient = Patient.query.get(patient_id)
+
+        filename = f"patient_{patient_id}_history.csv"
 
         appointments = Appointment.query.filter_by(patient_id=patient_id).all()
 
-        print("Appointments:", appointments)
-
         with open(filename, "w", newline="") as f:
-
             writer = csv.writer(f)
 
-            writer.writerow(["AppointmentID", "Date", "Status", "Diagnosis", "Prescription"])
-
-            if not appointments:
-                writer.writerow(["NO DATA FOUND"])
+            writer.writerow([
+                "User ID",
+                "Username",
+                "Doctor",
+                "Appointment Date",
+                "Diagnosis",
+                "Prescription"
+            ])
 
             for a in appointments:
-
                 treatment = Treatment.query.filter_by(appointment_id=a.id).first()
+                doctor = Doctor.query.get(a.doctor_id)
 
                 writer.writerow([
-                    a.id,
+                    patient.user_id,
+                    patient.user.username,
+                    doctor.user.username if doctor else "",
                     a.date,
-                    a.status,
                     treatment.diagnosis if treatment else "",
                     treatment.prescription if treatment else ""
                 ])
 
-        print("CSV GENERATED AT:", filename)
+        print("CSV GENERATED:", filename)
+
+        send_email(
+            "test@demo.com",
+            "CSV Ready",
+            f"Your export is ready: {filename}"
+        )
+
+        send_gchat_message(f"CSV ready for {patient.user.username}")
 
         return filename
